@@ -15,6 +15,7 @@
       <div class="wizardSteps"><span data-jump="s1">1 Person</span><span data-jump="s2">2 Pflegegrad</span><span data-jump="s4">3 Pflegeperson</span><span data-jump="s5">4 Nachbarschaftshilfe</span><span data-jump="s6">5 Verhinderungspflege</span><span data-jump="s7">6 Notizen</span><span data-jump="s8">7 Unterschriften</span><span data-jump="s9">8 Berechnung</span></div>
       <h3 class="kfH" id="s1">1. Pflegebedürftige Person</h3><div id="boxPerson"></div>
       <div class="kfF" style="margin-top:10px"><label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--text);font-weight:400"><input type="checkbox" id="rueckwirkend_beantragen"> Rückwirkend beantragen (rückwirkende Ansprüche prüfen und mit beantragen)</label></div>
+      <div class="kfF hidden" id="beratungRow"><label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--text);font-weight:400"><input type="checkbox" id="pflegeberatung_kunde"> Auch Pflegeberatung (§ 37 Abs. 3) – nur für Mitarbeiter sichtbar</label></div>
       <h3 class="kfH" id="s2">2. Pflegegrad</h3><div id="boxPg"></div>
       <h3 class="kfH" id="s4">3. Pflegeperson <small>(gesetzliche Vertretung / bevollmächtigte Person, falls abweichend)</small></h3>
       <div class="kfF"><label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--text);font-weight:400"><input type="checkbox" id="person_same_addr"> Gleiche Anschrift wie pflegebedürftige Person</label></div>
@@ -62,6 +63,7 @@
 <script>
 var API='https://nhxofktmsawvjrzngzft.supabase.co/functions/v1',KEY='sb_publishable_lqh2IU2DmT0NRQssFY3R3w_gnKvMRbK';
 if(/[?&]embed=1/.test(location.search))document.documentElement.classList.add('embed');
+if(/[?&]embed=1/.test(location.search))document.addEventListener('DOMContentLoaded',function(){var r=document.getElementById('beratungRow');if(r)r.classList.remove('hidden')});
 var params=new URLSearchParams(location.search),ROLE=params.get('role')||'main',SESSION=params.get('s')||'',LABEL=params.get('l')||'',HKEY=params.get('k')||'',HIDX=parseInt(params.get('h'))||1;
 function $(id){return document.getElementById(id)}
 var esc=CFC.esc;
@@ -155,6 +157,7 @@ var vorbelegung={};
 function sammle(){
   var root=$('kfRoot'),data=CFForm.collect(root,vorbelegung);
   data.rueckwirkend_beantragen=$('rueckwirkend_beantragen').checked;
+  var pb=$('pflegeberatung_kunde');if(pb&&!$('beratungRow').classList.contains('hidden'))data.pflegeberatung_kunde=pb.checked;
   data.person_same_addr=$('person_same_addr').checked;
   data.anmerkungen=$('anmerkungen').value;
   data.nachbarschaftshilfen=[];
@@ -254,6 +257,7 @@ function fuelle(c){
     $('helperSlots').innerHTML='';helperCount=0;helperSigs={};
     c.nachbarschaftshilfen.forEach(function(h){addHelperSlot({name:h.name||h.hilfe_name,anschrift:h.anschrift||h.hilfe_anschrift,geburtsdatum:h.geburtsdatum||h.hilfe_geburtsdatum,telefon:h.telefon||h.hilfe_telefon,sig_dataurl:h.sig_dataurl||h.hilfe_sig_dataurl})});
   }
+  if($('pflegeberatung_kunde'))$('pflegeberatung_kunde').checked=!!c.pflegeberatung_kunde;
   if(c.pflege_sig_dataurl&&window.mainSig)window.mainSig.setDataUrl(c.pflege_sig_dataurl);
   $('prefillNote').classList.remove('hidden');
 }
