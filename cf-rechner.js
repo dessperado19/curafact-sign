@@ -1,5 +1,9 @@
 /* Curafact – Rechner als Baustein (rechner.html und Ansicht „Rechner“ in index.html) */
 var CFRechner=(function(){
+  /* Zuletzt eingestellter Anteil/Abzug bleibt im Browser erhalten (Önder 03.12.2026) */
+  var PCT_KEY='cf_rechner_pct';
+  function pctGemerkt(){try{var v=String(localStorage.getItem(PCT_KEY)||'').replace(',','.');var n=parseFloat(v);return (isFinite(n)&&n>=0&&n<=100)?String(n):'40'}catch(e){return '40'}}
+  function pctMerken(v){try{var n=parseFloat(String(v||'').replace(',','.'));if(isFinite(n)&&n>=0&&n<=100)localStorage.setItem(PCT_KEY,String(n))}catch(e){}}
   function mountVoll(el){
     el.innerHTML=
     '<div class="cfTop"><div><h1>Rechner</h1><p>Eigenständig rechnen – mit Abzug, ohne Kundenakte. Es wird nichts gespeichert; alle Eingaben bleiben in diesem Browser-Fenster.</p></div><div class="actions"><button type="button" data-r="einfach">← Einfacher Rechner</button><button type="button" data-r="reset">Alles zurücksetzen</button></div></div>'+
@@ -16,7 +20,7 @@ var CFRechner=(function(){
     function q(n){return el.querySelector('[data-r="'+n+'"]')}
     var root=q('root'),timer=null;
     function aufbauen(){
-      var d={abzug_prozent:'40'};
+      var d={abzug_prozent:pctGemerkt()};
       q('person').innerHTML='<div class="kfGrid">'+
         '<div class="kfF" style="grid-column:span 6"><label>Name, Vorname</label><input id="f_pflege_name" value=""></div>'+
         '<div class="kfF" style="grid-column:span 6"><label>Pflegekasse (optional)</label><input id="f_pflege_kasse" value=""></div>'+
@@ -29,7 +33,7 @@ var CFRechner=(function(){
       rechnen();
     }
     function daten(){return CFForm.collect(root,{})}
-    function geaendert(){clearTimeout(timer);timer=setTimeout(rechnen,150)}
+    function geaendert(){var ab=root.querySelector('#f_abzug_prozent');if(ab)pctMerken(ab.value);clearTimeout(timer);timer=setTimeout(rechnen,150)}
     function rechnen(){
       var d=daten(),r=CFC.berechne(d,d.abzug_prozent);
       q('resAus').innerHTML=CFC.auswertungHtml(r);
@@ -51,7 +55,7 @@ var CFRechner=(function(){
     var C=CFC,F=CFForm,esc=C.esc,JAHRE=F.jahre(),J0=JAHRE[0];
     function pad(n){return String(n).padStart(2,'0')}
     function neuePhase(vor){return {stufe:vor?vor.stufe:'',vJahr:'',vMon:'1',bis:'heute',bJahr:'',bMon:'12',ent:true}}
-    var st={name:'',phasen:[neuePhase()],zeiten:[],vpOffen:{},vpBetrag:{},pct:'40'};
+    var st={name:'',phasen:[neuePhase()],zeiten:[],vpOffen:{},vpBetrag:{},pct:pctGemerkt()};
     function eur2(n){return Number(n||0).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'}
     function pz(x){return String(Math.round(x*100)/100).replace('.',',')+' %'}
     /* ---- Zeiträume ---- */
@@ -164,7 +168,7 @@ var CFRechner=(function(){
         '<div class="rcRow" style="margin-top:14px"><label>Zeiten ohne Anspruch (z. B. Aufenthalt im Ausland)</label><div data-r="zeiten"></div><div class="actions" style="margin:0"><button type="button" data-r="addZeit">+ Zeitraum ohne Anspruch</button></div><p class="mini">Es zählen nur die Tage mit Anspruch (Tage in Deutschland); angebrochene Monate werden anteilig gerechnet. Ab- und Rückreisetag zählen als Auslandstage.</p></div>'+
         '<p class="mini" data-r="phHinweis">Hat sich der Pflegegrad geändert oder wurde der Entlastungsbetrag nur zeitweise genutzt (z. B. die ersten 6 Monate)? Dann einfach einen weiteren Zeitraum anlegen.</p>'+
         '<div class="rcRow" data-r="vpRow" style="margin-top:18px"><label>Verhinderungspflege / Kurzzeitpflege – in diesen Jahren <b>nicht</b> genutzt</label><div class="rcChips" data-r="vp"></div><div data-r="vpBetraege"></div><div class="mini">Nur angetippte Jahre werden gerechnet. Voreingestellt ist der volle Jahresbetrag; bei teilweiser Nutzung den offenen Restbetrag eintragen.</div></div>'+
-        '<div class="rcRow rcPct"><label for="rcPct">Unser Anteil in %</label><input id="rcPct" class="cfInput" type="text" inputmode="decimal" value="40"></div>'+
+        '<div class="rcRow rcPct"><label for="rcPct">Unser Anteil in %</label><input id="rcPct" class="cfInput" type="text" inputmode="decimal" value="'+esc(String(st.pct).replace('.',','))+'"></div>'+
       '</div>'+
       '<div class="cfPanel rcPanel" data-r="res"></div>';
     function q(n){return el.querySelector('[data-r="'+n+'"]')}
@@ -227,8 +231,8 @@ var CFRechner=(function(){
     q('vp').onclick=function(e){var b=e.target.closest('[data-y]');if(!b)return;var y=b.dataset.y;st.vpOffen[y]=!st.vpOffen[y];zeichneVp();rechnen()};
     q('vpBetraege').addEventListener('input',function(e){var i=e.target.closest('[data-vpb]');if(!i)return;st.vpBetrag[i.dataset.vpb]=i.value;rechnen()});
     el.querySelector('#rcName').oninput=function(){st.name=this.value;rechnen()};
-    el.querySelector('#rcPct').oninput=function(){st.pct=this.value.replace(',','.');rechnen()};
-    el.querySelector('[data-r="reset"]').onclick=function(){if(!confirm('Alle Eingaben löschen?'))return;st={name:'',phasen:[neuePhase()],zeiten:[],vpOffen:{},vpBetrag:{},pct:'40'};el.querySelector('#rcName').value='';el.querySelector('#rcPct').value='40';alles()};
+    el.querySelector('#rcPct').oninput=function(){st.pct=this.value.replace(',','.');pctMerken(st.pct);rechnen()};
+    el.querySelector('[data-r="reset"]').onclick=function(){if(!confirm('Alle Eingaben löschen?'))return;st={name:'',phasen:[neuePhase()],zeiten:[],vpOffen:{},vpBetrag:{},pct:pctGemerkt()};el.querySelector('#rcName').value='';el.querySelector('#rcPct').value=String(st.pct).replace('.',',');alles()};
     el.querySelector('[data-r="voll"]').onclick=function(){mountVoll(el)};
     alles();
   }

@@ -32,7 +32,7 @@
 </div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="cf-aufnahme-druck.js?v=3"></script><script src="kfc.js?v=4"></script><script src="cf-calc.js?v=20"></script><script src="cf-form.js?v=18"></script><script src="cf-sigpad.js?v=1"></script><script src="cf-sig.js?v=17"></script><script src="cf-api.js?v=16"></script><script src="cf-mitarbeiter.js?v=3"></script><script src="cf-rechner.js?v=11"></script>
+<script src="cf-aufnahme-druck.js?v=3"></script><script src="kfc.js?v=4"></script><script src="cf-calc.js?v=20"></script><script src="cf-form.js?v=18"></script><script src="cf-sigpad.js?v=1"></script><script src="cf-sig.js?v=17"></script><script src="cf-api.js?v=16"></script><script src="cf-mitarbeiter.js?v=3"></script><script src="cf-rechner.js?v=12"></script>
 <script>
 function $(id){return document.getElementById(id)}
 var esc=CFC.esc;
@@ -366,7 +366,7 @@ function renderDetail(){
       '<div class="actions"><button class="primaryBtn" id="btnNach">Berechnung anzeigen</button><button id="btnNachPrint" class="hidden">Nachweis drucken</button></div><div id="resNach" style="margin-top:10px"></div></div>';
     var ab=abzugAnzeige!=null?abzugAnzeige:String(d.abzug_prozent||'40');
     h+='<div class="cfPanel kf" id="pnlAus"><div class="cfHead"><h2>Auswertung mit Abzug</h2><div class="actions"><button class="primaryBtn" id="btnAusPrint">Berechnung drucken / als PDF</button></div></div>'+
-      '<div class="kfAbz" style="margin-bottom:6px"><span>Abzug</span><button type="button" class="kfAbzBtn" data-d="-5" title="5 % weniger">&minus;</button><input id="abzIn" value="'+esc(ab)+'" inputmode="decimal"><span>%</span><button type="button" class="kfAbzBtn" data-d="5" title="5 % mehr">+</button></div>'+
+      '<div class="kfAbz" style="margin-bottom:6px"><span>Abzug</span><button type="button" class="kfAbzBtn" data-d="-5" title="5 % weniger">&minus;</button><input id="abzIn" value="'+esc(ab)+'" inputmode="decimal"><span>%</span><button type="button" class="kfAbzBtn" data-d="5" title="5 % mehr">+</button><span id="abzMerk" class="mini" style="margin-left:10px"></span></div>'+
       '<div id="resAus"></div></div>';
     h+='<div class="cfPanel"><h2>Notizen</h2><div id="notesList"><div class="empty">Lade …</div></div><textarea class="cfInput" id="noteText" rows="3" placeholder="z. B. Kunde bittet um Rückruf wegen …" style="margin-top:8px"></textarea><div class="actions" style="margin-top:8px"><button class="primaryBtn" id="noteBtn">Notiz speichern</button></div></div>';
   }
@@ -571,8 +571,17 @@ function bindDetail(){
   if(editMode)return;
   $('btnNach').onclick=function(){$('resNach').innerHTML=CFC.nachweisHtml(d,$('optRueck').checked,$('optPar').checked);$('btnNachPrint').classList.remove('hidden')};
   $('btnNachPrint').onclick=function(){CFC.drucken(CFC.nachweisHtml(d,$('optRueck').checked,$('optPar').checked),'Curafact Nachweis – '+(d.pflege_name||''))};
-  $('abzIn').oninput=function(){abzugAnzeige=$('abzIn').value;zeigeAuswertung()};
-  document.querySelectorAll('#pnlAus .kfAbzBtn').forEach(function(b){b.onclick=function(){var i=$('abzIn'),v=parseFloat(String(i.value).replace(',','.'))||0;v=Math.max(0,Math.min(100,v+Number(b.dataset.d)));i.value=String(v).replace('.',',');abzugAnzeige=i.value;zeigeAuswertung()}});
+  var abzTimer=null;
+  function abzugSichern(){clearTimeout(abzTimer);abzTimer=setTimeout(async function(){
+    var v=String($('abzIn').value||'').trim().replace(',','.'),n=parseFloat(v);
+    if(!isFinite(n)||n<0||n>100)return;
+    var neu=String($('abzIn').value).trim();if(neu===String(cur.data.abzug_prozent||'40'))return;
+    var r=await CFAPI.call('web_customer_save',{file:cur.file,changes:{abzug_prozent:neu}});
+    if(r&&r.ok){cur.data.abzug_prozent=neu;abzugAnzeige=null;var m=$('abzMerk');if(m){m.textContent='gespeichert ✓';setTimeout(function(){if(m)m.textContent=''},2000)}}
+    else{var m2=$('abzMerk');if(m2)m2.textContent='Nicht gespeichert: '+((r&&r.message)||'Fehler')}
+  },700)}
+  $('abzIn').oninput=function(){abzugAnzeige=$('abzIn').value;zeigeAuswertung();abzugSichern()};
+  document.querySelectorAll('#pnlAus .kfAbzBtn').forEach(function(b){b.onclick=function(){var i=$('abzIn'),v=parseFloat(String(i.value).replace(',','.'))||0;v=Math.max(0,Math.min(100,v+Number(b.dataset.d)));i.value=String(v).replace('.',',');abzugAnzeige=i.value;zeigeAuswertung();abzugSichern()}});
   $('btnAusPrint').onclick=function(){zeigeAuswertung();CFC.drucken($('resAus').innerHTML,'Curafact Berechnung – '+(d.pflege_name||''))};
   zeigeAuswertung();
   $('noteBtn').onclick=notizSpeichern;
