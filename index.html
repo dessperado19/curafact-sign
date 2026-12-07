@@ -358,19 +358,53 @@ function bevollListe(aktuell){
 function bevollSelectHtml(aktuell){
   return '<select id="f_bevoll" data-aktuell="'+esc(aktuell||'')+'"><option value="">– nicht angegeben –</option>'+bevollListe(aktuell).map(function(x){return '<option value="'+esc(x)+'"'+(String(x).toLowerCase()===String(aktuell||'').toLowerCase()?' selected':'')+'>'+esc(x)+'</option>'}).join('')+'<option value="__neu__">+ Anderen Namen hinzufügen …</option></select>';
 }
+/* Neue bevollmächtigte Person mit allen Stammdaten (Studio übernimmt sie beim Übernehmen der Web-Änderung und trägt sie in die Vollmacht ein) */
+var bevollNeu=null;
+function bevollDialog(){
+  return new Promise(function(resolve){
+    var bg=document.createElement('div');bg.className='modalOverlay';
+    function f(id,l,extra){return '<div class="kfF"><label for="'+id+'">'+l+'</label>'+(extra||'<input id="'+id+'" autocomplete="off">')+'</div>'}
+    bg.innerHTML='<div class="modalBox"><h3>Neue bevollmächtigte Person</h3><p class="mini">Diese Angaben stehen auf der Vollmacht gegenüber der Pflegekasse. Sie werden einmal erfasst; Studio übernimmt sie mit der Änderung.</p>'+
+      '<div style="display:grid;gap:10px;margin-top:10px">'+
+      f('bvKurz','Kurzname (für die Liste, z. B. Vorname)')+
+      f('bvAnrede','Anrede','<select id="bvAnrede"><option value="">– wählen –</option><option>Frau</option><option>Herr</option></select>')+
+      f('bvName','Name auf der Vollmacht (Nachname, Vorname)')+
+      f('bvGeb','Geburtsdatum (TT.MM.JJJJ)')+
+      f('bvAnschr','Anschrift (Straße Nr., PLZ Ort)')+
+      f('bvTelP','Telefon privat (freiwillig)')+
+      f('bvTelD','Telefon dienstlich (freiwillig)')+
+      '</div><p class="mini" id="bvFehler" style="color:#b3261e;margin-top:8px"></p><div class="actions" style="margin-top:8px"><button type="button" class="primaryBtn" id="bvOk">Übernehmen</button><button type="button" id="bvZu">Abbrechen</button></div></div>';
+    document.body.appendChild(bg);
+    var $b=function(i){return bg.querySelector('#'+i)};
+    function zu(v){bg.remove();resolve(v)}
+    $b('bvKurz').focus();
+    $b('bvZu').onclick=function(){zu(null)};bg.onclick=function(e){if(e.target===bg)zu(null)};
+    $b('bvOk').onclick=function(){
+      function w(i){return $b(i).value.replace(/\s+/g,' ').trim()}
+      var kurz=w('bvKurz').slice(0,100),d={anrede:w('bvAnrede'),name:w('bvName').slice(0,200),geburtsdatum:w('bvGeb').slice(0,20),anschrift:w('bvAnschr').slice(0,200),telefon_privat:w('bvTelP').slice(0,60),telefon_dienstlich:w('bvTelD').slice(0,60)};
+      var fehlt=[];if(!kurz)fehlt.push('Kurzname');if(!d.anrede)fehlt.push('Anrede');if(!d.name)fehlt.push('Name auf der Vollmacht');if(!d.geburtsdatum)fehlt.push('Geburtsdatum');if(!d.anschrift)fehlt.push('Anschrift');
+      if(fehlt.length){$b('bvFehler').textContent='Bitte ausfüllen: '+fehlt.join(', ');return}
+      if(!/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(d.geburtsdatum)){$b('bvFehler').textContent='Geburtsdatum bitte als TT.MM.JJJJ eintragen.';return}
+      zu({kurz:kurz,daten:d});
+    };
+  });
+}
 function bevollBinden(){
   var sel=$('f_bevoll');if(!sel)return;
-  sel.onchange=function(){
-    if(sel.value!=='__neu__'){sel.setAttribute('data-aktuell',sel.value);return}
+  sel.onchange=async function(){
+    if(sel.value!=='__neu__'){sel.setAttribute('data-aktuell',sel.value);if(bevollNeu&&bevollNeu.kurz!==sel.value)bevollNeu=null;return}
     var prev=sel.getAttribute('data-aktuell')||'';
-    var nm=(prompt('Name der bevollmächtigten Person:')||'').replace(/\s+/g,' ').trim().slice(0,100);
-    if(!nm){sel.value=prev;return}
+    var res=await bevollDialog();
+    if(!res){sel.value=prev;return}
+    var nm=res.kurz;
     var ex=bevollListe('').filter(function(x){return x.toLowerCase()===nm.toLowerCase()})[0];
-    if(!ex){var o=document.createElement('option');o.value=nm;o.textContent=nm;sel.insertBefore(o,sel.lastChild);ex=nm}
+    if(ex){bevollNeu=null;alert('„'+ex+'“ gibt es schon in der Liste und wurde ausgewählt. Die Stammdaten dieser Person sind bereits hinterlegt.');}
+    else{var o=document.createElement('option');o.value=nm;o.textContent=nm;sel.insertBefore(o,sel.lastChild);ex=nm;bevollNeu=res}
     sel.value=ex;sel.setAttribute('data-aktuell',ex);
   };
 }
 function renderDetail(){
+  if(!editMode)bevollNeu=null;
   var d=cur.data,warn=CFC.pruefePhasen(d.pflegegrade);
   var h='<div class="cfTop"><div><h1>'+esc(d.pflege_name||'Kunde')+'</h1><p>'+esc([d.pflege_kasse,d.pflege_kvnr].filter(Boolean).join(' · '))+'</p>'+(d.kunden_id?'<p class="mini">'+kidKopieren(d.kunden_id,'Kunden-ID '+String(d.kunden_id).slice(0,8))+'</p>':'')+'</div><div class="actions">'+
     (editMode?'<button class="primaryBtn" id="btnSave">Speichern</button><button id="btnCancel">Abbrechen</button>':'<button class="primaryBtn" id="btnEdit">Bearbeiten</button><button id="btnClickup">In ClickUp öffnen</button><button id="btnFaEdit">Fernaufnahme (Änderungen)</button><button id="btnAufnDruck" title="Ausgefüllten Aufnahmebogen drucken / als PDF sichern">Aufnahmebogen drucken</button>')+'</div></div>';
@@ -616,7 +650,7 @@ async function speichern(){
   var root=$('kfRoot'),alt=cur.data,neu=CFForm.collect(root,alt),ch={};
   helferEinsammeln(neu,alt);var fb=$('f_beratung');if(fb&&!!fb.checked!==!!alt.pflegeberatung_kunde)neu.pflegeberatung_kunde=!!fb.checked;var bvS=$('f_bevoll');if(bvS){var bvV=bvS.value==='__neu__'?'':bvS.value;if(bvV!==String(alt.bevollmaechtigter||''))neu.bevollmaechtigter=bvV}
   var erlaubt=['bevollmaechtigter','pflege_sig_dataurl','pflege_anschrift','pflege_geburtsdatum','pflege_telefon','pflege_kasse','pflege_kvnr','person_name','person_anschrift','person_geburtsdatum','person_verhaeltnis','pflegegrade','pflegegrad_seit_angabe','pflegeberatung_kunde','entlastung_jahre','verhinderungspflege','abzug_prozent','aufnahme_notizen'];
-  var diff=CFForm.geaendert(alt,neu);if(!('abzug_prozent' in alt)&&diff.abzug_prozent==='40')delete diff.abzug_prozent;erlaubt.forEach(function(k){if(k in diff)ch[k]=diff[k]});Object.keys(diff).forEach(function(k){if(/^hilfe\d*_(name|anschrift|geburtsdatum|telefon|sig_dataurl)$/.test(k))ch[k]=diff[k]});
+  var diff=CFForm.geaendert(alt,neu);if(bevollNeu&&'bevollmaechtigter' in neu&&neu.bevollmaechtigter===bevollNeu.kurz)ch.bevollmaechtigter_daten=bevollNeu.daten;if(!('abzug_prozent' in alt)&&diff.abzug_prozent==='40')delete diff.abzug_prozent;erlaubt.forEach(function(k){if(k in diff)ch[k]=diff[k]});Object.keys(diff).forEach(function(k){if(/^hilfe\d*_(name|anschrift|geburtsdatum|telefon|sig_dataurl)$/.test(k))ch[k]=diff[k]});
   if(!Object.keys(ch).length){alert('Es wurde nichts geändert.');return}
   var w=CFC.pruefePhasen(ch.pflegegrade||neu.pflegegrade);if(w.length&&!confirm('Ein Datum im Pflegegrad ist ungültig:\n'+w.map(function(x){return x.text}).join('\n')+'\n\nTrotzdem speichern?'))return;
   document.querySelectorAll('#btnSave,#btnSave2').forEach(function(b){b.disabled=true});
